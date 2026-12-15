@@ -20,6 +20,35 @@ public class Demo extends Activity {
         t.setOnClickListener(v->Main.open(this,false));
         setContentView(root);
         Player.start=SystemClock.elapsedRealtime();
+        if(getIntent().getBooleanExtra("hold_test",false)){
+            Main.prefs.edit().putString("source","en").putString("responseLanguage","ru")
+                .putBoolean("useLivelyVoice",false).putBoolean("enabledSmartDucking",false).apply();
+            Engine.start(false);
+            waitForHold(0);
+            return;
+        }
+        if(getIntent().getBooleanExtra("speech_test",false)){
+            String generic="Возникла ошибка при переводе, попробуйте позже";
+            if(Engine.noSpeech(generic) || !Engine.standardFallback(generic) ||
+                Engine.noSpeech("Живые голоса недоступны") || Engine.noSpeech("Нет аудиодорожки") ||
+                Engine.noSpeech("Не удалось определить язык речи") ||
+                !Engine.noSpeech("Не удалось перевести видео — похоже, в нём нет речи") ||
+                !Engine.noSpeech("NO_SPEECH_DETECTED"))
+                throw new AssertionError("Speech error classification");
+            Main.prefs.edit().putString("source","auto").putString("responseLanguage","ru")
+                .putBoolean("useLivelyVoice",false).putBoolean("autoTranslate",false).apply();
+            Player.language="zxx";
+            Engine.start(true);
+            if(Engine.active() || !Engine.noSpeechMessage().equals(Engine.status))
+                throw new AssertionError("zxx");
+            Player.language="en";
+            Player.videoId="YE7VzlLtp-4";
+            Player.title="Big Buck Bunny";
+            Player.durationMs=596000;
+            Main.log("DEMO no speech + generic error + zxx PASS");
+            Main.ui.post(()->{Main.open(this,false);Engine.toggle();});
+            return;
+        }
         if(getIntent().getBooleanExtra("locale_test",false)){
             UiLanguage.choose("en",false,()->{});
             if(!"Voice-over translation".equals(Main.label()))throw new AssertionError("English");
@@ -97,6 +126,41 @@ public class Demo extends Activity {
         }
         Main.open(this,getIntent().getBooleanExtra("settings",false));
     }
+    void waitForHold(int n){
+        Main.ui.postDelayed(()->{
+            if(isDestroyed())return;
+            if(!Engine.ready){
+                if(n>=60)throw new AssertionError("No audio "+Engine.status);
+                waitForHold(n+1);return;
+            }
+            Main.ui.postDelayed(()->checkHold(true),1200);
+        },250);
+    }
+    void checkHold(boolean down){
+        try{
+            java.lang.reflect.Field field=Engine.class.getDeclaredField("audio");
+            field.setAccessible(true);
+            android.media.MediaPlayer audio=(android.media.MediaPlayer)field.get(null);
+            java.lang.reflect.Field seeks=Engine.class.getDeclaredField("lastSeek");
+            seeks.setAccessible(true);
+            long before=seeks.getLong(null);
+            long position=Player.position();
+            // Advance the video clock without changing the speed reported by the host.
+            Player.clockRate=down?2:1;
+            Player.start=SystemClock.elapsedRealtime()-Math.round(position/Player.clockRate);
+            Main.ui.postDelayed(()->{
+                if(isDestroyed())return;
+                long drift=Math.abs(audio.getCurrentPosition()-Player.position());
+                float rate=audio.getPlaybackParams().getSpeed();
+                try{
+                    if(!audio.isPlaying() || rate!=Player.clockRate || drift>350 || before!=seeks.getLong(null))
+                        throw new AssertionError("rate="+rate+" drift="+drift+" seek="+(before!=seeks.getLong(null)));
+                }catch(IllegalAccessException e){throw new AssertionError(e);}
+                Main.log("DEMO hold "+rate+"x drift="+drift+" ms, no seeks PASS");
+                if(down)checkHold(false);else Engine.stop();
+            },down?2700:1400);
+        }catch(Exception e){throw new AssertionError(e);}
+    }
     void checkLogin(int n){
         Main.ui.postDelayed(()->{
             if(isDestroyed())return;
@@ -164,13 +228,13 @@ final class Player {
     static long start,durationMs=19000;
     static String title="Me at the zoo", videoId="jNQXAC9IVRw",language="en";
     static boolean live=false,paused=false,ad=false;
-    static float rate=1;
+    static float rate=1,clockRate;
     static float gain=1;
     static boolean ad(){return ad;}
     static String audioSource(String id){return null;}
     static String captionSource(String id,String lang){return null;}
     static boolean playing(){return !paused;}
-    static long position(){return (long)((SystemClock.elapsedRealtime()-start)*rate)%19000;}
+    static long position(){return (long)((SystemClock.elapsedRealtime()-start)*(clockRate>0?clockRate:rate))%19000;}
     static float speed(){return rate;}
     static void volume(float g){gain=g;}
 }

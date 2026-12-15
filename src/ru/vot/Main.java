@@ -32,12 +32,12 @@ public final class Main implements Application.ActivityLifecycleCallbacks {
         UiLanguage.init();
         app.registerActivityLifecycleCallbacks(new Main());
         ui.post(Main::tick);
-        log("VOT 1.4.3 initialized");
+        log("VOT 1.4.4 initialized");
     }
     static void tick(){
         try {Engine.tick(); Overlay.tick();}catch(Throwable t){log("tick "+t.getClass().getSimpleName());}
         QuickButton.tick();
-        ui.postDelayed(Main::tick,Engine.ready && yes("enabledSmartDucking") && Player.playing()?50:
+        ui.postDelayed(Main::tick,Engine.ready && Player.playing()?50:
             Engine.active()||Overlay.visible()?160:650);
     }
     static String label(){

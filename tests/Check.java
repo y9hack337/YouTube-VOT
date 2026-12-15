@@ -4,7 +4,25 @@ import java.util.Arrays;
 import java.io.IOException;
 
 public class Check {
+    static void checkHold(){
+        PlaybackRate clock=new PlaybackRate();
+        for(float base:new float[]{.75f,1f,1.25f,1.5f}){
+            clock.reset();
+            long pos=2000;
+            for(int t=0;t<=5000;t+=50){
+                if(t>0)pos+=t>1000 && t<=4000?100:Math.round(base*50);
+                float speed=clock.update(t,pos,base);
+                if(t<=1000 && speed!=base || t>=1200 && t<=4000 && speed!=2 || t>=4100 && speed!=base)
+                    throw new AssertionError("Hold "+base+" at "+t+": "+speed);
+            }
+        }
+        clock.reset();
+        if(clock.update(0,0,1)!=1 || clock.update(100,200,1)!=1 || clock.update(200,300,1)!=1 ||
+            clock.update(300,13000,1)!=1 || clock.update(400,200,1)!=1 || clock.update(500,400,2)!=2 ||
+            clock.update(550,450,1)!=1)throw new AssertionError("Seek or explicit rate");
+    }
     public static void main(String[] args) throws Exception {
+        checkHold();
         String id="jNQXAC9IVRw";
         byte[] bytes=Vot.videoBody(id,19,"Me at the zoo","en","ru",true);
         Proto p=Proto.parse(bytes);

@@ -81,7 +81,17 @@ final class Player {
                 && SystemClock.elapsedRealtime() - sampleAt < 3000;
     }
     static boolean ad() { return interstitial; }
-    static float speed() { return rate; }
+    static float speed() {
+        Object owner = director.get();
+        if (owner != null && !interstitial && Looper.myLooper() == main.getLooper()) {
+            try {
+                // MedialibPlayer's effective rate can differ from the content's saved speed.
+                float current = (Float)callMethod(getObjectField(owner,"B"),"c");
+                if (current >= .25f && current <= 4f) return current;
+            } catch (Throwable ignored) { }
+        }
+        return rate;
+    }
 
     static long position() {
         Object owner = director.get();

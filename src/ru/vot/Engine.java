@@ -19,9 +19,10 @@ final class Engine {
     private static MediaPlayer audio;
     private static Narration source;
     private static final Ducking duck=new Ducking();
+    private static final PlaybackRate playbackRate=new PlaybackRate();
     private static LoudnessEnhancer boost;
     private static float speed, gain=1;
-    private static long lastSeek, changed;
+    private static long lastSeek, lastRateChange, changed;
     private static boolean attempted, manualMix;
     private static final Map<String,String> cache=new LinkedHashMap<String,String>() {
         protected boolean removeEldestEntry(Map.Entry<String,String> eldest){return size()>16;}
@@ -36,6 +37,24 @@ final class Engine {
     static String to(){return str("responseLanguage","ru");}
     static boolean sameLanguage(String source,String target){
         return CaptionLanguages.matches(target,"auto".equals(source)?Player.language:source);
+    }
+    static String noSpeechMessage(){
+        return UiLanguage.t("В ролике не обнаружена речь для перевода","No speech detected in this video");
+    }
+    static boolean noSpeech(String error){
+        String text=error.toLowerCase(Locale.ROOT).replace('_',' ').replaceAll("\\s+"," ").trim();
+        return text.contains("нет речи") || text.contains("речь не обнаружена") ||
+            text.contains("не обнаружено речи") || text.contains("не удалось обнаружить речь") ||
+            text.contains("не нашли речи") || text.contains("отсутствует речь") ||
+            text.equals("no speech") || text.contains("no speech detected") ||
+            text.contains("no speech was detected") || text.contains("speech not detected") ||
+            text.contains("no speech in") || text.contains("does not contain speech") ||
+            text.contains("doesn't contain speech") || text.contains("contains no speech");
+    }
+    static boolean standardFallback(String error){
+        String text=error.trim().toLowerCase(Locale.ROOT);
+        return text.contains("обычная озвучка") ||
+            text.startsWith("возникла ошибка при переводе, попробуйте позже");
     }
     static String sameLanguageMessage(String target){
         switch(target){
@@ -91,6 +110,7 @@ final class Engine {
     }
     private static void release(){
         ready=false;
+        playbackRate.reset();
         if(source!=null){source.close();source=null;}
         duck.reset();
         if(boost!=null){try{boost.release();}catch(Exception ignored){} boost=null;}
@@ -136,6 +156,12 @@ final class Engine {
         attempted=true;
         live=Player.live;
         String video=id, source=from(), target=to(), title=Player.title;
+        if("auto".equals(source) && "zxx".equals(Player.language)){
+            log("No speech: audio language zxx");
+            status(noSpeechMessage());
+            if(!automatic)toast(status);
+            return;
+        }
         // Check before scheduling a request, even if language exclusions are disabled.
         if(sameLanguage(source,target)){
             if(!automatic)toast(sameLanguageMessage(target));
@@ -170,7 +196,8 @@ final class Engine {
                     synchronized(cache){cached=cache.get(lookup);}
                     if(cached!=null){
                         final boolean voice=lively;
-                        post(g,()->prepare(g,cached,voice,lookup,false));
+                        final boolean cachedFallback=fallback;
+                        post(g,()->prepare(g,cached,voice,lookup,cachedFallback));
                         return;
                     }
                     Proto p;
@@ -190,8 +217,16 @@ final class Engine {
                         else fail(g,UiLanguage.t("Яндекс запрашивает авторизацию","Yandex requires authorization"));
                         return;
                     }
-                    if(lively && state==0 && p.text(9).toLowerCase(Locale.ROOT).contains("обычная озвучка")){
-                        lively=false;fallback=true;continue;
+                    if(state==0){
+                        String error=p.text(9);
+                        if(noSpeech(error)){
+                            log("No speech: translation service");
+                            fail(g,noSpeechMessage());return;
+                        }
+                        if(lively && standardFallback(error)){
+                            log("Live voices failed, trying standard voices");
+                            lively=false;fallback=true;requested=false;continue;
+                        }
                     }
                     if(state==1 || state==5){
                         String url=p.text(1);
@@ -220,6 +255,7 @@ final class Engine {
                     }
                     if(state!=2 && state!=3 && state!=6){
                         String error=p.text(9);
+                        log("Translation failed: state="+state+" lively="+lively+" retry="+p.number(12));
                         fail(g,error.isEmpty()?UiLanguage.t("Яндекс не смог перевести это видео","Yandex could not translate this video"):translateError(error));return;
                     }
                     int eta=p.number(5);
@@ -308,7 +344,7 @@ final class Engine {
             m.setOnPreparedListener(mp->{
                 if(audio!=mp)return;
                 ready=true;
-                lastSeek=0;speed=1;
+                lastSeek=lastRateChange=0;speed=1;
                 status(voice?UiLanguage.t("Живые голоса","Live voices","VOTLiveVoicesTitle"):fallback?UiLanguage.t("Живые голоса недоступны · Обычные голоса","Live voices unavailable · Standard voices"):UiLanguage.t("Обычные голоса","Standard voices","VOTStandardVoicesTitle"));
                 if(yes("sendNotifyOnComplete") || fallback)toast(UiLanguage.t("Перевод готов · ","Translation ready · ")+status);
                 if(!live && (captions || track==null && yes("enabledSmartDucking")))Sub.load(id,lang,captions);
@@ -357,20 +393,28 @@ final class Engine {
         if(!ready)return;
         try {
             boolean play=Player.playing() && !Player.ad();
-            long pos=Player.position()+num("offset",0);
+            long videoPos=Player.position();
+            long pos=videoPos+num("offset",0);
             if(!live && (pos<0 || (audio.getDuration()>0 && pos>=audio.getDuration())))play=false;
             if(!play){
+                playbackRate.reset();
                 if(audio.isPlaying())audio.pause();
                 duck.reset();
                 if(gain!=1){Player.volume(1);gain=1;}
                 return;
             }
-            if(!live && Math.abs(audio.getCurrentPosition()-pos)>350 && now-lastSeek>700){
+            float rate=live?1:playbackRate.update(now,videoPos,Player.speed());
+            if(rate!=speed){
+                audio.setPlaybackParams(new PlaybackParams().setSpeed(rate).setPitch(1));
+                speed=rate;
+                lastRateChange=now;
+                log("Narration speed "+rate+"x");
+            }
+            // MediaPlayer's audio clock takes a few buffers to reflect a speed change.
+            if(!live && Math.abs(audio.getCurrentPosition()-pos)>(now-lastRateChange<600?800:350) && now-lastSeek>700){
                 audio.seekTo(Math.max(0,pos),MediaPlayer.SEEK_CLOSEST);
                 lastSeek=now;
             }
-            float rate=live?1:Player.speed();
-            if(rate!=speed){audio.setPlaybackParams(new PlaybackParams().setSpeed(rate).setPitch(1));speed=rate;}
             if(!audio.isPlaying())audio.start();
             float target=manualMix || yes("enabledAutoVolume")?num("autoVolume",15)/100f:1;
             if(!manualMix && yes("enabledAutoVolume") && yes("enabledSmartDucking")){

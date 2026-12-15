@@ -3,7 +3,7 @@ $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 $jdk=Join-Path $env:JAVA_HOME bin
 New-Item -ItemType Directory -Force work/check | Out-Null
-& "$jdk/javac.exe" --release 11 -encoding UTF-8 -d work/check src/ru/vot/Proto.java src/ru/vot/Vot.java src/ru/vot/Ducking.java tests/Check.java
+& "$jdk/javac.exe" --release 11 -encoding UTF-8 -d work/check src/ru/vot/Proto.java src/ru/vot/Vot.java src/ru/vot/Ducking.java src/ru/vot/PlaybackRate.java tests/Check.java
 if ($LASTEXITCODE) {throw 'Compilation failed'}
 & "$jdk/java.exe" -cp work/check ru.vot.Check | Set-Content work/test-requests.txt
 if ($LASTEXITCODE) {throw 'Protocol check failed'}

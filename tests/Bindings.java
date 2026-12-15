@@ -19,6 +19,7 @@ public final class Bindings {
         method("auel","aK",cls("atmr"));
         method("auel","W",float.class);
         method("auel","d");method("auel","m");
+        method("aqav","c");
         method("aqav","B",float.class);method("aqav","l",cls("aqed"));
         method("com.google.android.apps.youtube.app.settings.SettingsActivity","onResume");
         method("rby","a",String.class,cls("blar"),Set.class,int.class);
