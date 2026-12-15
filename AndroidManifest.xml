@@ -1,0 +1,16 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="ru.vot.youtube" android:versionCode="9" android:versionName="1.4.3">
+    <uses-sdk android:minSdkVersion="32" android:targetSdkVersion="35" />
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.CREDENTIAL_MANAGER_SET_ORIGIN"/>
+    <queries><package android:name="com.google.android.youtube"/></queries>
+    <application android:label="VOT для YouTube" android:icon="@drawable/icon" android:allowBackup="false" android:usesCleartextTraffic="false">
+        <activity android:name="ru.vot.LoginActivity" android:exported="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden|uiMode"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar"
+            android:windowSoftInputMode="adjustResize"/>
+        <meta-data android:name="xposedmodule" android:value="true" />
+        <meta-data android:name="xposeddescription" android:value="Закадровый перевод, живые голоса и субтитры для YouTube 21.49.127" />
+        <meta-data android:name="xposedminversion" android:value="82" />
+        <meta-data android:name="xposedscope" android:resource="@array/scope" />
+    </application>
+</manifest>

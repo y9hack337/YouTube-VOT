@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="YouTube VOT">
+  <defs>
+    <linearGradient id="disc" x2=".8" y2="1">
+      <stop stop-color="#383944"/>
+      <stop offset=".58" stop-color="#1b1b23"/>
+      <stop offset="1" stop-color="#101016"/>
+    </linearGradient>
+    <linearGradient id="wave" x2=".3" y2="1">
+      <stop stop-color="#ff6475"/>
+      <stop offset="1" stop-color="#ff1645"/>
+    </linearGradient>
+    <clipPath id="edge"><circle cx="128" cy="128" r="126"/></clipPath>
+  </defs>
+  <circle cx="128" cy="128" r="126" fill="url(#disc)" stroke="#464651" stroke-width="2"/>
+  <path clip-path="url(#edge)" d="M47 148 55 108 76 129 83 87 104 108 116 59 241 184 218 237 165 266Z" fill="#060610" opacity=".34"/>
+  <path d="M54 114v28m28-64v100m28-128v156" stroke="url(#wave)" stroke-width="18" stroke-linecap="round" fill="none"/>
+  <path d="M142 87q0-12 11-5l61 39q11 7 0 14l-61 39q-11 7-11-5Z" fill="#fff"/>
+</svg>

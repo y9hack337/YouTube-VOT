@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="176" height="24" role="img" aria-label="Android / ru.vot.youtube">
+  <clipPath id="box"><rect width="176" height="24" rx="5"/></clipPath>
+  <g clip-path="url(#box)">
+    <path fill="#464b55" d="M0 0h176v24H0z"/>
+    <path fill="#242731" d="M67 0h109v24h-109z"/>
+  </g>
+  <g fill="#fff" text-anchor="middle" font-family="Verdana, DejaVu Sans, sans-serif" font-size="12">
+    <text x="33.5" y="16.3">Android</text>
+    <text x="121.5" y="16.3">ru.vot.youtube</text>
+  </g>
+</svg>

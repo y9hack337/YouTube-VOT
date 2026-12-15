@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="132" height="24" role="img" aria-label="Скачать / APK ↓">
+  <clipPath id="box"><rect width="132" height="24" rx="5"/></clipPath>
+  <g clip-path="url(#box)">
+    <path fill="#464b55" d="M0 0h132v24H0z"/>
+    <path fill="#076ba8" d="M74 0h58v24h-58z"/>
+  </g>
+  <g fill="#fff" text-anchor="middle" font-family="Verdana, DejaVu Sans, sans-serif" font-size="12">
+    <text x="37" y="16.3">Скачать</text>
+    <text x="103" y="16.3">APK ↓</text>
+  </g>
+</svg>

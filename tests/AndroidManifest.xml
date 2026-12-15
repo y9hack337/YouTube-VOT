@@ -1,0 +1,10 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="ru.vot.test" android:versionCode="1" android:versionName="1.0">
+    <uses-sdk android:minSdkVersion="32" android:targetSdkVersion="35" />
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.CREDENTIAL_MANAGER_SET_ORIGIN"/>
+    <application android:name="ru.vot.TestApp" android:label="VOT Test" android:debuggable="true" android:theme="@android:style/Theme.Material.NoActionBar" android:usesCleartextTraffic="false">
+        <activity android:name="ru.vot.Demo" android:exported="true" />
+        <activity android:name="ru.vot.LoginActivity" android:exported="false" android:process=":login"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar"/>
+    </application>
+</manifest>
