@@ -21,6 +21,10 @@ public class Demo extends Activity {
         t.setOnClickListener(v->Main.open(this,false));
         setContentView(root);
         Player.start=SystemClock.elapsedRealtime();
+        if(getIntent().getBooleanExtra("timeline_test",false)){
+            testTimeline();
+            return;
+        }
         if(getIntent().getBooleanExtra("sponsor_sync",false)){
             Main.prefs.edit().putBoolean("sbEnabled",false).putString("source","en").putString("responseLanguage","ru")
                 .putBoolean("useLivelyVoice",false).putBoolean("enabledSmartDucking",true).apply();
@@ -148,6 +152,60 @@ public class Demo extends Activity {
             check(0);
         }
         Main.open(this,getIntent().getBooleanExtra("settings",false));
+    }
+    void testTimeline(){
+        Player.durationMs=100000;
+        Player.paused=true;
+        SkipPlan plan=new SkipPlan();
+        for(int i=0;i<SkipPlan.KEYS.length;i++)plan.add(SkipPlan.KEYS[i],10*i+1,10*i+8,100);
+        plan.add("sponsor",91,91.3,100);
+        plan.add("intro",94,98,300);
+        plan.sort();
+        for(int width:new int[]{300,900}){
+            Bitmap bitmap=Bitmap.createBitmap(width+24,40,Bitmap.Config.ARGB_8888);
+            Canvas canvas=new Canvas(bitmap);
+            canvas.drawColor(Color.RED);
+            Rect bounds=new Rect(12,17,12+width,23);
+            int thumb=12+width*55/100;
+            Timeline.paintSegments(canvas,bounds,thumb,1,Player.durationMs,plan);
+            for(int i=0;i<SkipPlan.KEYS.length;i++){
+                if(bitmap.getPixel(12+width*(10*i+3)/100,20)!=Timeline.COLORS[i])
+                    throw new AssertionError("Wrong color for "+SkipPlan.KEYS[i]);
+            }
+            if(bitmap.getPixel(thumb,20)!=Color.RED || bitmap.getPixel(12+width*96/100,20)!=Color.RED
+                || bitmap.getPixel(12+width*91/100,20)==Color.RED || bitmap.getPixel(12+width*3/100,16)!=Color.RED
+                || !canvas.getClipBounds().equals(new Rect(0,0,width+24,40)))throw new AssertionError("Timeline clipping");
+            bitmap.recycle();
+        }
+        try{
+            Field video=SponsorBlock.class.getDeclaredField("video");video.setAccessible(true);
+            Field data=SponsorBlock.class.getDeclaredField("plan");data.setAccessible(true);
+            video.set(null,Player.videoId);data.set(null,plan);
+        }catch(Exception e){throw new AssertionError(e);}
+        Main.prefs.edit().putBoolean("sbEnabled",true).remove("sbTimeline").putInt("sb.sponsor",SkipPlan.AUTO).apply();
+        SponsorBlock.configure();
+        if(SponsorBlock.markers()!=plan)throw new AssertionError("Missing timeline");
+        Player.ad=true;
+        if(SponsorBlock.markers()!=null)throw new AssertionError("Ad");
+        Player.ad=false;Player.live=true;
+        if(SponsorBlock.markers()!=null)throw new AssertionError("Live");
+        Player.live=false;
+        String old=Player.videoId;Player.videoId="other";
+        if(SponsorBlock.markers()!=null)throw new AssertionError("Stale timeline");
+        Player.videoId=old;
+        Panel panel=new Panel(this,true);panel.show();panel.go(9);
+        Player.start=SystemClock.elapsedRealtime()-3000;
+        Player.paused=false;
+        SponsorBlock.tick();SponsorBlock.tick();
+        if(Player.seeks!=1 || SponsorBlock.action()==null)throw new AssertionError("Skip before toggle");
+        panel.body.getChildAt(1).performClick();
+        if(SponsorBlock.markers()!=null || !Main.yes("sbEnabled"))throw new AssertionError("Hide timeline");
+        SponsorBlock.click();
+        if(Player.seeks!=2 || Player.position()>4000)throw new AssertionError("Undo after toggle");
+        Player.paused=true;
+        panel.body.getChildAt(1).performClick();
+        if(SponsorBlock.markers()!=plan)throw new AssertionError("Restore timeline");
+        Main.log("DEMO timeline 300/900, colors, thumb, duration, ad/live, switch + undo PASS");
     }
     void waitForSegment(int n){
         Main.ui.postDelayed(()->{

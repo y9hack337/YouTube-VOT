@@ -23,7 +23,9 @@ final class HostIndex {
                 if(!entry.getName().matches("classes[0-9]*\\.dex") || entry.getSize()>64*1024*1024)continue;
                 byte[] data=new byte[(int)entry.getSize()];
                 try(DataInputStream input=new DataInputStream(zip.getInputStream(entry))){input.readFully(data);}
-                new HostIndex(data).index(result,found);
+                HostIndex dex=new HostIndex(data);
+                dex.index(result,found);
+                try{dex.timeline(result);}catch(RuntimeException ignored){ /* Optional player layout. */ }
             }
         }
         return result;
@@ -97,6 +99,58 @@ final class HostIndex {
             if(bytes[p]==26 && u(p+2)==id || bytes[p]==27 && i(p+2)==id)return true;
         }
         return false;
+    }
+    // The inline bar is the custom child of InlineTimeBarWrapper. Resolve its
+    // obfuscated type and track from the actual Canvas implementation.
+    private void timeline(Map<String,String> result){
+        int wrapper=lookup("Lcom/google/android/apps/youtube/app/common/player/overlay/InlineTimeBarWrapper;");
+        int classic=lookup("Lcom/google/android/libraries/youtube/player/features/overlay/timebar/TimeBar;");
+        if(wrapper<0 && classic<0)return;
+        Set<Integer> inline=new HashSet<>();
+        if(wrapper>=0)for(int n=0;n<i(80);n++){
+            int f=fields+8*n;
+            if(i(types+4*u(f))==wrapper && type(u(f+2)).startsWith("L"))inline.add(u(f+2));
+        }
+        for(int n=0;n<i(96);n++){
+            int def=i(100)+32*n,owner=i(def);
+            boolean modern=inline.contains(owner);
+            if(!modern && i(types+4*owner)!=classic)continue;
+            cursor=i(def+24);
+            if(cursor==0)continue;
+            int count=leb()+leb(),direct=leb(),virtual=leb();
+            for(int j=0;j<count;j++){leb();leb();}
+            int id=0;
+            for(int j=0;j<direct+virtual;j++){
+                if(j==direct)id=0;
+                id+=leb();int access=leb(),offset=leb();
+                if(offset==0 || j<direct)continue;
+                Method m=new Method(id,access,offset);
+                if(!m.key.equals(modern?"onDraw":"draw") || !m.args.equals(List.of("Landroid/graphics/Canvas;")))continue;
+                List<String> rects=new ArrayList<>();
+                String thumb=null;
+                for(int p=m.code;p<m.code+m.size*2-8;p+=2){
+                    int op=bytes[p]&255;
+                    if((op!=0x54 && op!=0x52) || u(p+2)>=i(80))continue;
+                    int f=fields+8*u(p+2);
+                    if(u(f)!=owner)continue;
+                    if(op==0x54 && type(u(f+2)).equals("Landroid/graphics/Rect;"))rects.add(string(i(f+4)));
+                    if(op==0x52 && bytes[p+4]==0x71 && u(p+6)<i(88) && type(u(f+2)).equals("I")){
+                        Method call=new Method(u(p+6),0,0);
+                        if(call.owner.equals("Ljava/lang/Math;") && call.key.equals("max") && call.ret.equals("I"))
+                            thumb=string(i(f+4));
+                    }
+                }
+                if(rects.size()<4 || rects.get(0).equals(rects.get(1)))continue;
+                // Inline draws a height-adjusted track using the full bounds twice.
+                // The classic bar draws the full, buffered and played rectangles in order.
+                if(modern && (!rects.get(0).equals(rects.get(2)) || thumb==null))continue;
+                if(!modern && (!rects.get(2).equals(rects.get(3)) || rects.get(0).equals(rects.get(2))))continue;
+                String prefix=modern?"inline":"classic";
+                result.put(prefix+"Bar",name(m.owner));
+                result.put(prefix+"Track",rects.get(modern?1:0));
+                result.put(prefix+"Thumb",modern?thumb:rects.get(2));
+            }
+        }
     }
     private void index(Map<String,String> result,boolean[] found){
         int[] ids=new int[MARKERS.length];

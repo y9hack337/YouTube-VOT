@@ -20,7 +20,7 @@ public final class Main implements Application.ActivityLifecycleCallbacks {
     static boolean yes(String key){
         return prefs.getBoolean(key,Arrays.asList("enabledAutoVolume","enabledSmartDucking",
             "enabledDontTranslateLanguages","showVideoSlider","downloadWithName","subtitlesSmartLayout",
-            "translateAPIErrors","translateProxyEnabledDefault","newAudioPlayer","quickButton").contains(key));
+            "translateAPIErrors","translateProxyEnabledDefault","newAudioPlayer","quickButton","sbTimeline").contains(key));
     }
     static int num(String key,int def){return prefs.getInt(key,def);}
     static void log(String s){android.util.Log.i("VOT-YouTube",s);}
@@ -35,7 +35,7 @@ public final class Main implements Application.ActivityLifecycleCallbacks {
         log("VOT 1.5.0 initialized");
     }
     static void tick(){
-        try {SponsorBlock.tick();}catch(Throwable t){log("SponsorBlock: "+t.getClass().getSimpleName());}
+        try {SponsorBlock.tick();Timeline.refresh();}catch(Throwable t){log("SponsorBlock: "+t.getClass().getSimpleName());}
         try {Engine.tick(); Overlay.tick();}catch(Throwable t){log("tick "+t.getClass().getSimpleName());}
         QuickButton.tick();
         ui.postDelayed(Main::tick,Engine.ready && Player.playing()?50:

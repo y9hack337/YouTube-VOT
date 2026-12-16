@@ -36,6 +36,8 @@ final class HostFixture {
         ClassLoader loader=new PathClassLoader(host.getPath(),a.getClassLoader());
         HostApi api=new HostApi(loader,HostIndex.scan(host));
         api.player();api.media();api.seekReason();api.menu();
+        new Timeline(api,true);new Timeline(api,false);
+        Main.log("HOST "+info.versionName+" inline + classic timeline bindings PASS");
         Main.log("HOST "+info.versionName+" player + seek + menu discovery PASS");
         Resources resources=pm.getResourcesForApplication(app);
         Configuration conf=new Configuration(resources.getConfiguration());

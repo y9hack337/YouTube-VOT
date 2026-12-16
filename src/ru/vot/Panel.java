@@ -191,17 +191,26 @@ final class Panel {
     void sponsors(){
         toggle(UiLanguage.t("Пропуск вставок","Skip segments"),UiLanguage.t("Работает и без озвучки","Works without voice-over too"),"sbEnabled");
         if(yes("sbEnabled")){
+            toggle(UiLanguage.t("Цветные отметки","Colored segments"),
+                UiLanguage.t("Показывать все категории на шкале времени, даже без пропуска","Show all categories on the timeline, even when skipping is off"),"sbTimeline");
             divider();
             String[] options={UiLanguage.t("Не пропускать","Do not skip"),UiLanguage.t("Показать кнопку","Show button"),UiLanguage.t("Пропускать автоматически","Skip automatically")};
             for(int i=0;i<SkipPlan.KEYS.length;i++){
                 int index=i;
                 String label=SponsorBlock.category(i);
-                row(label,options[SponsorBlock.mode(i)],"›",()->new AlertDialog.Builder(a).setTitle(label)
+                LinearLayout categoryRow=row(label,options[SponsorBlock.mode(i)],"›",()->new AlertDialog.Builder(a).setTitle(label)
                     .setSingleChoiceItems(options,SponsorBlock.mode(index),(d,choice)->{
                         prefs.edit().putInt(SponsorBlock.key(index),choice).apply();
                         SponsorBlock.configure();d.dismiss();
                         int y=scroll.getScrollY();build();scroll.post(()->scroll.scrollTo(0,y));
                     }).show());
+                if(yes("sbTimeline")){
+                    View dot=new View(a);
+                    dot.setBackground(bg(Timeline.COLORS[i],6));
+                    LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(dp(11),dp(11));
+                    size.setMarginEnd(dp(15));
+                    categoryRow.addView(dot,0,size);
+                }
             }
             divider();
         }
@@ -263,6 +272,7 @@ final class Panel {
         LinearLayout r=row(title,sub,null,()->{
             prefs.edit().putBoolean(key,!on).apply();
             if(key.equals("sbEnabled"))SponsorBlock.configure();
+            if(key.equals("sbTimeline"))SponsorBlock.configureTimeline();
             if(key.equals("audioBooster") && on){prefs.edit().putInt("defaultVolume",Math.min(num("defaultVolume",100),100)).apply();Engine.mix();}
             if(key.equals("useLivelyVoice") && Engine.active())Engine.start(false);
             build();

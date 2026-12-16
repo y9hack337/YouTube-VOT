@@ -24,6 +24,12 @@ final class SponsorBlock {
     private static SkipPlan.Segment prompt,skipped;
     private static long undoUntil,returnTo,waitingUntil,target;
     private static boolean undo,failed;
+    private static boolean showMarkers;
+    static SkipPlan markers(){
+        if(!showMarkers || plan==null || plan.segments.isEmpty() || Player.live || Player.ad()
+                || !Objects.equals(video,Player.videoId))return null;
+        return plan;
+    }
     private static String label;
     static String category(int index){return t(RU[index],EN[index]);}
     static String key(int index){return "sb."+SkipPlan.KEYS[index];}
@@ -38,7 +44,7 @@ final class SponsorBlock {
         if(failed)return t("Не удалось загрузить разметку","Could not load segments");
         if(plan==null)return t("Загрузка разметки…","Loading segments…");
         int count=0;
-        for(SkipPlan.Segment s:plan.segments)if(s.valid(Player.durationMs) && modes[s.category]!=0)count++;
+        for(SkipPlan.Segment s:plan.segments)if(s.valid(Player.durationMs) && (showMarkers || modes[s.category]!=0))count++;
         return count==0?t("Нет выбранных вставок","No matching segments"):t("Вставок в видео · ","Segments in video · ")+count;
     }
 
@@ -80,10 +86,16 @@ final class SponsorBlock {
         if(request!=null)request.cancel(true);
         request=null;video=null;plan=null;failed=false;
         prompt=skipped=null;undoUntil=waitingUntil=0;label=null;
+        Timeline.refresh();
+    }
+    static void configureTimeline(){
+        showMarkers=yes("sbTimeline");
+        Timeline.refresh();
     }
     static void configure(){
         if(!yes("sbEnabled")){reset();return;}
         for(int i=0;i<modes.length;i++)modes[i]=mode(i);
+        configureTimeline();
         prompt=null;label=null;undoUntil=0;
     }
     private static void load(String id){
@@ -97,6 +109,7 @@ final class SponsorBlock {
             ui.post(()->{
                 if(version!=generation || !id.equals(Player.videoId) || !yes("sbEnabled"))return;
                 request=null;plan=result;failed=result==null;
+                Timeline.refresh();
             });
         });
     }
