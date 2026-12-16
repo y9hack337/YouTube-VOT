@@ -32,13 +32,14 @@ public final class Main implements Application.ActivityLifecycleCallbacks {
         UiLanguage.init();
         app.registerActivityLifecycleCallbacks(new Main());
         ui.post(Main::tick);
-        log("VOT 1.4.4 initialized");
+        log("VOT 1.5.0 initialized");
     }
     static void tick(){
+        try {SponsorBlock.tick();}catch(Throwable t){log("SponsorBlock: "+t.getClass().getSimpleName());}
         try {Engine.tick(); Overlay.tick();}catch(Throwable t){log("tick "+t.getClass().getSimpleName());}
         QuickButton.tick();
         ui.postDelayed(Main::tick,Engine.ready && Player.playing()?50:
-            Engine.active()||Overlay.visible()?160:650);
+            SponsorBlock.tracking()?90:Engine.active()||Overlay.visible()?160:650);
     }
     static String label(){
         String title=UiLanguage.t("Закадровый перевод","Voice-over translation");

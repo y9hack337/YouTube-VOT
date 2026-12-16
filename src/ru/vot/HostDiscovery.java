@@ -1,0 +1,36 @@
+package ru.vot;
+
+import android.app.Application;
+import android.content.SharedPreferences;
+import java.io.File;
+import java.util.*;
+
+final class HostDiscovery {
+    static void start(Application app,ClassLoader loader){
+        File apk=new File(app.getApplicationInfo().sourceDir);
+        String stamp="1:"+apk.getPath().hashCode()+":"+apk.length()+":"+apk.lastModified();
+        SharedPreferences cache=app.getSharedPreferences("ru.vot.host",0);
+        if(stamp.equals(cache.getString("stamp",null))){
+            Map<String,String> index=new HashMap<>();
+            for(Map.Entry<String,?> entry:cache.getAll().entrySet())index.put(entry.getKey(),entry.getValue().toString());
+            attach(loader,index);
+            return;
+        }
+        Main.pool.execute(()->{
+            try{
+                Map<String,String> index=HostIndex.scan(apk);
+                if(index.containsKey("director")){
+                    SharedPreferences.Editor editor=cache.edit().clear().putString("stamp",stamp);
+                    for(Map.Entry<String,String> entry:index.entrySet())editor.putString(entry.getKey(),entry.getValue());
+                    editor.apply();
+                }
+                Main.ui.post(()->attach(loader,index));
+            }catch(Exception | LinkageError e){Main.log("YouTube analysis: "+e.getClass().getSimpleName());}
+        });
+    }
+    static void attach(ClassLoader loader,Map<String,String> index){
+        HostApi api=new HostApi(loader,index);
+        try{Player.install(api);}catch(Throwable e){Main.log("Player unavailable: "+e.getClass().getSimpleName());}
+        try{Menus.install(api);}catch(Throwable e){Main.log("Menu unavailable: "+e.getClass().getSimpleName());}
+    }
+}

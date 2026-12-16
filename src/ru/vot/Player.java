@@ -17,8 +17,10 @@ import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
 import static de.robv.android.xposed.XposedHelpers.*;
 
-/** YouTube 21.49.127. No player response, URL, or user data leaves these callbacks. */
+/** YouTube player adapter. No player response, URL, or user data leaves these callbacks. */
 final class Player {
+    private static HostApi api;
+    private static Object reason;
     static volatile String videoId, title, language;
     static volatile long durationMs;
     static volatile boolean live;
@@ -81,12 +83,26 @@ final class Player {
                 && SystemClock.elapsedRealtime() - sampleAt < 3000;
     }
     static boolean ad() { return interstitial; }
+    static boolean seek(String id,long ms){
+        Object owner=director.get();
+        if(owner==null || id==null || !id.equals(videoId) || interstitial || live ||
+            ms<0 || ms>=durationMs || Looper.myLooper()!=main.getLooper())return false;
+        try{
+            Object content=callMethod(owner,api.key("content"));
+            if(!id.equals(callMethod(callMethod(content,"f"),"M")) ||
+                !"VIDEO_PLAYING".equals(((Enum<?>)getObjectField(owner,api.key("stageField"))).name()))return false;
+            return reason!=null && Boolean.TRUE.equals(callMethod(owner,api.key("seek"),ms,reason));
+        }catch(Throwable e){
+            Log.w(TAG,"SponsorBlock seek: "+e.getClass().getSimpleName());
+            return false;
+        }
+    }
     static float speed() {
         Object owner = director.get();
-        if (owner != null && !interstitial && Looper.myLooper() == main.getLooper()) {
+        if (setter!=null && owner != null && !interstitial && Looper.myLooper() == main.getLooper()) {
             try {
                 // MedialibPlayer's effective rate can differ from the content's saved speed.
-                float current = (Float)callMethod(getObjectField(owner,"B"),"c");
+                float current = (Float)callMethod(getObjectField(owner,api.key("mediaField")),api.key("actualRate"));
                 if (current >= .25f && current <= 4f) return current;
             } catch (Throwable ignored) { }
         }
@@ -98,7 +114,7 @@ final class Player {
         if (owner != null && !interstitial && Looper.myLooper() == main.getLooper()) {
             try {
                 // LocalDirector.getCurrentPositionMillis uses the player's own seek/stream clock.
-                long value = (Long) callMethod(owner, "d");
+                long value = (Long) callMethod(owner,api.key("position"));
                 if (value >= 0) return value;
             } catch (Throwable ignored) { }
         }
@@ -156,8 +172,8 @@ final class Player {
     }
 
     private static void observe(Object owner, Object component, Long progress) {
-        String stage = ((Enum<?>) getObjectField(owner, "q")).name();
-        Object content = callMethod(owner, "m");
+        String stage = ((Enum<?>) getObjectField(owner,api.key("stageField"))).name();
+        Object content = callMethod(owner,api.key("content"));
         if (content == null || (component != null && component != content)) return;
         boolean inAd = stage.startsWith("INTERSTITIAL_");
         boolean video = stage.equals("VIDEO_PLAYING");
@@ -194,10 +210,11 @@ final class Player {
         }
     }
 
-    static void install(ClassLoader cl) {
-        try {
-            Class<?> local = cl.loadClass("auel");
-            Class<?> single = cl.loadClass("auia");
+    static void install(HostApi host)throws ReflectiveOperationException {
+            api=host;
+            Method[] methods=api.player();
+            try{reason=api.seekReason();}catch(Exception | LinkageError e){Log.w(TAG,"SponsorBlock seek unavailable");}
+            try{api.media();hookVolume();}catch(Exception | LinkageError e){Log.w(TAG,"Volume unavailable");}
             XC_MethodHook events = new XC_MethodHook() {
                 @Override protected void afterHookedMethod(MethodHookParam p) {
                     if (p.hasThrowable()) return;
@@ -208,14 +225,8 @@ final class Player {
                     } catch (Throwable e) { error(e); }
                 }
             };
-            findAndHookMethod(local, "aX", single, int.class, long.class, long.class,
-                    long.class, long.class, events);
-            findAndHookMethod(local, "aV", single, int.class, int.class, events);
-            findAndHookMethod(local, "aK", cl.loadClass("atmr"), events);
-            findAndHookMethod(local, "W", float.class, events);
-            hookVolume(cl);
-            Log.i(TAG, "Installed 21.49.127 player hooks");
-        } catch (Throwable e) { error(e); }
+            for(Method method:methods)XposedBridge.hookMethod(method,events);
+            Log.i(TAG,"Player hooks installed, seek="+(reason!=null));
     }
 
     // MedialibPlayer volume is local to YouTube. Keep its own gain (including mute
@@ -225,9 +236,9 @@ final class Player {
     private static float gain = 1;
     private static WeakReference<Object> mixed = new WeakReference<>(null);
 
-    private static void hookVolume(ClassLoader cl) throws Exception {
-        Class<?> media = cl.loadClass("aqav");
-        setter = media.getDeclaredMethod("B", float.class);
+    private static void hookVolume() throws Exception {
+        Class<?> media = api.type("media");
+        setter = media.getDeclaredMethod(api.key("volume"), float.class);
         setter.setAccessible(true);
         XC_MethodHook remember = new XC_MethodHook() {
             @Override protected void afterHookedMethod(MethodHookParam p) {
@@ -246,7 +257,7 @@ final class Player {
             }
         };
         XposedBridge.hookMethod(setter, remember);
-        findAndHookMethod(media, "l", cl.loadClass("aqed"), remember);
+        findAndHookMethod(media,api.key("load"),api.type("loadArg"),remember);
     }
 
     private static void apply(Object media, float factor) {
@@ -258,6 +269,7 @@ final class Player {
     }
 
     static void volume(float factor) {
+        if(setter==null)return;
         if (Looper.myLooper() != main.getLooper()) {
             main.post(() -> volume(factor));
             return;
@@ -265,7 +277,7 @@ final class Player {
         try {
             float next = Float.isNaN(factor) ? 1 : Math.max(0, Math.min(1, factor));
             Object owner = director.get();
-            Object media = next < 1 && owner != null ? getObjectField(owner, "B") : null;
+            Object media = next < 1 && owner != null ? getObjectField(owner,api.key("mediaField")) : null;
             Object old = mixed.get();
             if (old == media && gain == next) return;
             if (old != null && old != media) apply(old, 1);

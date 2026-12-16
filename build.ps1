@@ -33,7 +33,7 @@ $res = 'res'
 $manifest = 'AndroidManifest.xml'
 $output = 'dist\VOT-YouTube.apk'
 if ($Demo) {
-    $files = @($files | Where-Object { $_ -notmatch '(Entry|Menus|Player)\.java$' }) + 'tests\Demo.java' + 'tests\HostFixture.java' + 'tests\TestApp.java'
+    $files = @($files | Where-Object { $_ -notmatch '(Entry|Menus|Player|HostDiscovery)\.java$' }) + 'tests\Demo.java' + 'tests\HostFixture.java' + 'tests\TestApp.java'
     $assets = @()
     $res='tests\res'
     $manifest='tests\AndroidManifest.xml'

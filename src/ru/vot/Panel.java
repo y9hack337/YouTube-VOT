@@ -18,6 +18,7 @@ final class Panel {
     final ScrollView scroll;
     final int surface,ink,muted,soft,accent;
     int page;
+    int sponsorParent=1;
     TextView liveStatus;
     String last="";
     final Map<String,SeekBar> volumes=new HashMap<>();
@@ -41,7 +42,7 @@ final class Panel {
         wrap.setPadding(0,dp(9),0,dp(16));
         dialog.setContentView(wrap);
         dialog.setOnKeyListener((d,code,e)->{
-            if(code==KeyEvent.KEYCODE_BACK && page>1){if(e.getAction()==KeyEvent.ACTION_UP)go(1);return true;}
+            if(code==KeyEvent.KEYCODE_BACK && page>1){if(e.getAction()==KeyEvent.ACTION_UP)back();return true;}
             return false;
         });
     }
@@ -60,6 +61,7 @@ final class Panel {
     void update(){
         if(!dialog.isShowing())return;
         String s=page==2?"account"+Account.linked():Engine.status+Engine.active()+Engine.ready+Engine.captions+Sub.info+Player.videoId+yes("useLivelyVoice")+Account.linked();
+        if(page==0)s+=SponsorBlock.summary();
         if((page==0 || page==2) && !s.equals(last))build();
         if(page==0 && liveStatus!=null)liveStatus.setText(Engine.displayStatus());
         last=s;
@@ -71,16 +73,17 @@ final class Panel {
         t.setTypeface(Typeface.create(bold?"sans-serif-medium":"sans-serif",0));
         t.setGravity(Gravity.CENTER_VERTICAL);return t;
     }
-    void go(int n){page=n;build();scroll.scrollTo(0,0);}
+    void go(int n){if(n==9)sponsorParent=page;page=n;build();scroll.scrollTo(0,0);}
+    void back(){go(page==9?sponsorParent:1);}
     void build(){
         wrap.removeAllViews();body.removeAllViews();volumes.clear();liveStatus=null;
         View grip=new View(a);grip.setBackground(bg(0x55888888,3));
         LinearLayout.LayoutParams gripParams=new LinearLayout.LayoutParams(dp(38),dp(4));gripParams.gravity=Gravity.CENTER;
         wrap.addView(grip,gripParams);
-        String[] titles={"Закадровый перевод","Настройки перевода","Яндекс ID","Перевод","Звук","Субтитры","Управление","Сеть и сервисы",UiLanguage.t("Язык меню","Menu language","VOTMenuLanguage")};
+        String[] titles={"Закадровый перевод","Настройки перевода","Яндекс ID","Перевод","Звук","Субтитры","Управление","Сеть и сервисы",UiLanguage.t("Язык меню","Menu language","VOTMenuLanguage"),"SponsorBlock"};
         LinearLayout header=new LinearLayout(a);header.setGravity(Gravity.CENTER_VERTICAL);header.setPadding(dp(6),0,dp(8),0);
         if(page>1){
-            TextView back=text("‹",32,ink,false);back.setGravity(17);back.setContentDescription(UiLanguage.t("Назад","Back"));back.setOnClickListener(v->go(1));header.addView(back,dp(40),dp(48));
+            TextView back=text("‹",32,ink,false);back.setGravity(17);back.setContentDescription(UiLanguage.t("Назад","Back"));back.setOnClickListener(v->back());header.addView(back,dp(40),dp(48));
         }
         TextView title=text(titles[page],19,ink,true);title.setPadding(page>1?0:dp(14),0,0,0);
         header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
@@ -94,6 +97,7 @@ final class Panel {
                 route(UiLanguage.t("Звук","Audio"),UiLanguage.t("Громкость и приглушение оригинала","Volume and ducking"),4);
                 route(UiLanguage.t("Субтитры","Subtitles","VOTSubtitles"),UiLanguage.t("Язык, оформление и сохранение","Language, style and downloads"),5);
                 route(UiLanguage.t("Управление","Controls"),UiLanguage.t("Кнопки и уведомления","Buttons and notifications"),6);
+                route("SponsorBlock",UiLanguage.t("Пропуск спонсорских вставок","Skip sponsored segments"),9);
                 route(UiLanguage.t("Сеть и сервисы","Network and services"),UiLanguage.t("Подключение и прокси","Connection and proxy"),7);
                 route(titles[8],UiLanguage.name(str("localeLangOverride","ru")),8);
                 divider();row(UiLanguage.t("Сбросить настройки","Reset settings","resetSettings"),"",null,()->new AlertDialog.Builder(a).setMessage(UiLanguage.t("Сбросить настройки и отвязать Яндекс ID?","Reset settings and unlink Yandex ID?"))
@@ -162,6 +166,9 @@ final class Panel {
                 toggle(UiLanguage.t("Переводить сообщения об ошибках","Translate error messages","VOTTranslateAPIErrors"),UiLanguage.t("Текст ошибки передаётся сервису перевода","Error text is sent to the translation service"),"translateAPIErrors");
                 choice(UiLanguage.t("Перевод текста","Text translation","VOTTranslationTextService"),"translationService","yandexbrowser","yandexbrowser msedge");
                 break;
+            case 9:
+                sponsors();
+                break;
             case 8:
                 String choice=str("localeLangOverride","ru");
                 String lang=UiLanguage.resolve(choice);
@@ -181,6 +188,30 @@ final class Panel {
                 break;
         }
     }
+    void sponsors(){
+        toggle(UiLanguage.t("Пропуск вставок","Skip segments"),UiLanguage.t("Работает и без озвучки","Works without voice-over too"),"sbEnabled");
+        if(yes("sbEnabled")){
+            divider();
+            String[] options={UiLanguage.t("Не пропускать","Do not skip"),UiLanguage.t("Показать кнопку","Show button"),UiLanguage.t("Пропускать автоматически","Skip automatically")};
+            for(int i=0;i<SkipPlan.KEYS.length;i++){
+                int index=i;
+                String label=SponsorBlock.category(i);
+                row(label,options[SponsorBlock.mode(i)],"›",()->new AlertDialog.Builder(a).setTitle(label)
+                    .setSingleChoiceItems(options,SponsorBlock.mode(index),(d,choice)->{
+                        prefs.edit().putInt(SponsorBlock.key(index),choice).apply();
+                        SponsorBlock.configure();d.dismiss();
+                        int y=scroll.getScrollY();build();scroll.post(()->scroll.scrollTo(0,y));
+                    }).show());
+            }
+            divider();
+        }
+        note(UiLanguage.t("Разметку добавляют участники SponsorBlock. Для поиска отправляются первые 4 символа SHA-256 идентификатора видео.",
+            "Segments are marked by SponsorBlock contributors. Lookups send the first 4 characters of the video ID’s SHA-256 hash."));
+        row("SponsorBlock","sponsor.ajay.app · CC BY-NC-SA 4.0","↗",()->{
+            try{a.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse("https://sponsor.ajay.app/")));}
+            catch(android.content.ActivityNotFoundException e){toast(UiLanguage.t("Браузер недоступен","Browser unavailable"));}
+        });
+    }
     void refreshLanguage(){
         if(dialog.isShowing() && !a.isFinishing() && !a.isDestroyed())build();
     }
@@ -197,7 +228,8 @@ final class Panel {
         row(UiLanguage.t("Субтитры VOT","VOT subtitles","VOTSubtitles"),Engine.captions?Sub.info:"",Engine.captions?UiLanguage.t("Вкл.","On"):UiLanguage.t("Выкл.","Off"),()->{Engine.toggleSub();build();});
         if(Engine.ready){divider();sound(false);if(!Engine.live)row(UiLanguage.t("Скачать озвучку","Download audio","VOTDownloadTranslation"),"MP3","↓",Sub::saveAudio);}
         if(Sub.available())row(UiLanguage.t("Скачать субтитры","Download subtitles","VOTDownloadSubtitles"),str("subtitlesDownloadFormat","srt").toUpperCase(),"↓",Sub::save);
-        divider();route(UiLanguage.t("Настройки перевода","Translation settings","translationSettings"),"",1);
+        divider();route("SponsorBlock",SponsorBlock.summary(),9);
+        route(UiLanguage.t("Настройки перевода","Translation settings","translationSettings"),"",1);
     }
     void languages(){
         choice(UiLanguage.t("Язык видео","Video language","videoLanguage"),"source","auto",String.join(" ",SOURCE));
@@ -230,6 +262,7 @@ final class Panel {
         boolean on=yes(key);
         LinearLayout r=row(title,sub,null,()->{
             prefs.edit().putBoolean(key,!on).apply();
+            if(key.equals("sbEnabled"))SponsorBlock.configure();
             if(key.equals("audioBooster") && on){prefs.edit().putInt("defaultVolume",Math.min(num("defaultVolume",100),100)).apply();Engine.mix();}
             if(key.equals("useLivelyVoice") && Engine.active())Engine.start(false);
             build();

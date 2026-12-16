@@ -13,8 +13,7 @@ public final class Entry implements IXposedHookLoadPackage {
                 if(!p.packageName.equals(app.getPackageName()) || Main.app!=null)return;
                 Main.init(app);
                 ClassLoader cl=app.getClassLoader();
-                try { Player.install(cl); } catch(Throwable t){ Main.log("Player: "+t); }
-                try { Menus.install(cl); } catch(Throwable t){ Main.log("Menus: "+t); }
+                HostDiscovery.start(app,cl);
                 XposedHelpers.findAndHookMethod(android.app.Activity.class,"dispatchKeyEvent",android.view.KeyEvent.class,new XC_MethodHook(){
                     protected void beforeHookedMethod(MethodHookParam call) {
                         if(Main.shortcut((android.view.KeyEvent)call.args[0])) call.setResult(true);

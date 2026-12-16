@@ -8,7 +8,7 @@ import android.widget.*;
 import static ru.vot.Main.*;
 
 final class Overlay {
-    static TextView subtitle,button,pip;
+    static TextView subtitle,button,pip,segment;
     static LinearLayout shortcuts;
     static FrameLayout layer;
     static View anchor,controls;
@@ -16,7 +16,7 @@ final class Overlay {
     static boolean visible(){return layer!=null;}
     static void detach(){
         if(layer!=null && layer.getParent() instanceof ViewGroup)((ViewGroup)layer.getParent()).removeView(layer);
-        layer=null;subtitle=button=pip=null;anchor=controls=null;shortcuts=null;
+        layer=null;subtitle=button=pip=segment=null;anchor=controls=null;shortcuts=null;
     }
     static int dp(float v){return Math.round(v*app.getResources().getDisplayMetrics().density);}
     static TextView shortcut(Activity a,String title,String description,View.OnClickListener click){
@@ -41,7 +41,8 @@ final class Overlay {
         Activity a=activity();
         String pos=str("buttonPos","default");
         boolean shortcut=!pos.equals("default") || yes("showPiPButton");
-        if(a==null || a.isDestroyed() || Player.videoId==null || Player.ad() || (!Engine.captions && !shortcut)){
+        String action=SponsorBlock.action();
+        if(a==null || a.isDestroyed() || Player.videoId==null || Player.ad() || (!Engine.captions && !shortcut && action==null)){
             if(layer!=null)detach();return;
         }
         FrameLayout root=(FrameLayout)a.getWindow().getDecorView();
@@ -70,6 +71,13 @@ final class Overlay {
             shortcuts.addView(pip,-2,-1);
             layer.addView(subtitle,new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER_HORIZONTAL|Gravity.BOTTOM));
             layer.addView(shortcuts,new FrameLayout.LayoutParams(-2,dp(40)));
+            segment=shortcut(a,"","SponsorBlock",v->SponsorBlock.click());
+            segment.setTypeface(Typeface.create("sans-serif-medium",0));
+            segment.setTextSize(14);
+            segment.setBackground(Panel.bg(0xeb1f1f1f,22));
+            FrameLayout.LayoutParams chip=new FrameLayout.LayoutParams(-2,dp(44),Gravity.BOTTOM|Gravity.END);
+            chip.setMarginEnd(dp(12));
+            layer.addView(segment,chip);
             root.addView(layer,new FrameLayout.LayoutParams(-1,-1,Gravity.TOP|Gravity.LEFT));
             int id=a.getResources().getIdentifier("player_control_play_pause_replay_button","id",a.getPackageName());
             controls=id==0?null:a.findViewById(id);
@@ -83,6 +91,16 @@ final class Overlay {
             box.width=bounds.width();box.height=bounds.height();box.leftMargin=bounds.left;box.topMargin=bounds.top;layer.setLayoutParams(box);
         }
         boolean shown=controls!=null && controls.isShown() && controls.getAlpha()>.1f;
+        segment.setVisibility(action!=null && !a.isInPictureInPictureMode()?View.VISIBLE:View.GONE);
+        if(action!=null){
+            if(!action.contentEquals(segment.getText())){
+                segment.setText(action);
+                segment.setContentDescription("SponsorBlock · "+action);
+            }
+            FrameLayout.LayoutParams chip=(FrameLayout.LayoutParams)segment.getLayoutParams();
+            int margin=dp(shown?54:14)+(Engine.captions?dp(42):0);
+            if(chip.bottomMargin!=margin){chip.bottomMargin=margin;segment.setLayoutParams(chip);}
+        }
         long now=SystemClock.elapsedRealtime();
         if(shown)hideAt=now+num("autoHideButtonDelay",1000);
         boolean showButton=shortcut && !a.isInPictureInPictureMode() && (now<hideAt || !Player.playing());

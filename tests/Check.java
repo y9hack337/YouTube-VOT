@@ -4,6 +4,25 @@ import java.util.Arrays;
 import java.io.IOException;
 
 public class Check {
+    static void checkSegments(){
+        SkipPlan plan=new SkipPlan();
+        int[] modes=new int[SkipPlan.KEYS.length];
+        modes[0]=SkipPlan.AUTO;modes[1]=SkipPlan.ASK;
+        plan.add("sponsor",8,15,30);
+        plan.add("sponsor",5,9,30);
+        plan.add("selfpromo",2,6,0);
+        plan.add("intro",0,20,30);
+        plan.add("sponsor",1,28,40);
+        plan.add("sponsor",-1,4,30);
+        plan.add("sponsor",Double.NaN,3,30);
+        plan.add("sponsor",20,18,30);
+        plan.add("unknown",0,29,30);
+        plan.sort();
+        if(plan.segments.size()!=5 || plan.at(1000,30000,modes)!=null ||
+                plan.at(2000,30000,modes).category!=1 || plan.at(5000,30000,modes).end!=15000 ||
+                plan.at(14950,30000,modes)!=null || plan.at(15000,30000,modes)!=null ||
+                plan.at(6000,0,modes)!=null)throw new AssertionError("Skip plan");
+    }
     static void checkHold(){
         PlaybackRate clock=new PlaybackRate();
         for(float base:new float[]{.75f,1f,1.25f,1.5f}){
@@ -23,6 +42,7 @@ public class Check {
     }
     public static void main(String[] args) throws Exception {
         checkHold();
+        checkSegments();
         String id="jNQXAC9IVRw";
         byte[] bytes=Vot.videoBody(id,19,"Me at the zoo","en","ru",true);
         Proto p=Proto.parse(bytes);

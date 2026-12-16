@@ -26,7 +26,7 @@ final class HostFixture {
         File host=new File(a.getFilesDir(),"base.apk");
         PackageManager pm=a.getPackageManager();
         PackageInfo info=pm.getPackageArchiveInfo(host.getPath(),0);
-        if(info==null || !PKG.equals(info.packageName) || !"21.49.127".equals(info.versionName))
+        if(info==null || !PKG.equals(info.packageName))
             throw new AssertionError("Wrong YouTube package");
         ApplicationInfo app=info.applicationInfo;
         app.sourceDir=app.publicSourceDir=host.getPath();
@@ -34,6 +34,9 @@ final class HostFixture {
         File density=new File(a.getFilesDir(),"split_config.xxxhdpi.apk");
         app.splitPublicSourceDirs=app.splitSourceDirs=density.isFile()?new String[]{ru,density.getPath()}:new String[]{ru};
         ClassLoader loader=new PathClassLoader(host.getPath(),a.getClassLoader());
+        HostApi api=new HostApi(loader,HostIndex.scan(host));
+        api.player();api.media();api.seekReason();api.menu();
+        Main.log("HOST "+info.versionName+" player + seek + menu discovery PASS");
         Resources resources=pm.getResourcesForApplication(app);
         Configuration conf=new Configuration(resources.getConfiguration());
         conf.setLocale(new Locale("ru"));
@@ -51,7 +54,7 @@ final class HostFixture {
                 checkControls(a,context);
                 return;
             }
-            checkModel(context,loader);
+            checkModel(context,api);
             // Custom YouTube navigation components require its Application. Supply
             // inert substitutes for those two children, keeping the APK's layout.
             LayoutInflater inflater=LayoutInflater.from(a).cloneInContext(context);
@@ -236,11 +239,11 @@ final class HostFixture {
         },500);
     }
     @SuppressWarnings("unchecked")
-    static void checkModel(Context c,ClassLoader loader)throws Exception{
-        Class<?> entry=loader.loadClass("ofz"),action=loader.loadClass("ofx"),item=loader.loadClass("aawj");
+    static void checkModel(Context c,HostApi api)throws Exception{
+        Class<?> entry=api.type("entry"),action=api.action(),item=entry.getSuperclass().getSuperclass();
         Constructor<?> ctor=entry.getDeclaredConstructor(String.class,action);
         ctor.setAccessible(true);
-        Constructor<?> section=loader.loadClass("avvx").getDeclaredConstructor();
+        Constructor<?> section=api.type("rows").getDeclaredConstructor();
         section.setAccessible(true);
         List<Object> rows=(List<Object>)section.newInstance();
         String quality=c.getString(id(c,"string","quality_title"));

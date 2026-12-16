@@ -5,6 +5,7 @@ import android.os.*;
 import android.widget.*;
 import android.view.*;
 import android.graphics.*;
+import java.lang.reflect.Field;
 
 public class Demo extends Activity {
     protected void onCreate(Bundle b){
@@ -20,6 +21,28 @@ public class Demo extends Activity {
         t.setOnClickListener(v->Main.open(this,false));
         setContentView(root);
         Player.start=SystemClock.elapsedRealtime();
+        if(getIntent().getBooleanExtra("sponsor_sync",false)){
+            Main.prefs.edit().putBoolean("sbEnabled",false).putString("source","en").putString("responseLanguage","ru")
+                .putBoolean("useLivelyVoice",false).putBoolean("enabledSmartDucking",true).apply();
+            Engine.start(false);
+            waitForSegment(0);
+            return;
+        }
+        if(getIntent().getBooleanExtra("sponsor_test",false)){
+            try{
+                SkipPlan plan=SponsorBlock.parse("correct","[{videoID:'wrong',segments:[{category:'sponsor',actionType:'skip',segment:[1,9]}]},"+
+                    "{videoID:'correct',segments:[{category:'sponsor',actionType:'mute',segment:[1,9]},"+
+                    "{category:'sponsor',actionType:'skip',segment:[2,4.125]}]}]");
+                if(plan.segments.size()!=1 || plan.segments.get(0).end!=4125)throw new AssertionError("Invalid segment filter");
+            }catch(Exception e){throw new AssertionError(e);}
+            Player.videoId="aQp-iM0bCs4";Player.durationMs=361000;Player.ad=true;
+            Main.prefs.edit().putBoolean("sbEnabled",true).putInt("sb.sponsor",SkipPlan.AUTO).apply();
+            SponsorBlock.tick();
+            if(SponsorBlock.action()!=null || Player.seeks!=0)throw new AssertionError("Ad");
+            Player.ad=false;
+            checkSponsor(0);
+            return;
+        }
         if(getIntent().getBooleanExtra("hold_test",false)){
             Main.prefs.edit().putString("source","en").putString("responseLanguage","ru")
                 .putBoolean("useLivelyVoice",false).putBoolean("enabledSmartDucking",false).apply();
@@ -126,6 +149,78 @@ public class Demo extends Activity {
         }
         Main.open(this,getIntent().getBooleanExtra("settings",false));
     }
+    void waitForSegment(int n){
+        Main.ui.postDelayed(()->{
+            if(isDestroyed())return;
+            if(!Engine.ready){
+                if(n>=60)throw new AssertionError("No audio "+Engine.status);
+                waitForSegment(n+1);return;
+            }
+            try{
+                Field video=SponsorBlock.class.getDeclaredField("video");video.setAccessible(true);
+                Field data=SponsorBlock.class.getDeclaredField("plan");data.setAccessible(true);
+                SkipPlan plan=new SkipPlan();plan.add("sponsor",0,10,19);
+                video.set(null,Player.videoId);data.set(null,plan);
+                Main.prefs.edit().putBoolean("sbEnabled",true).putInt("sb.sponsor",SkipPlan.AUTO).apply();
+                SponsorBlock.configure();
+                Main.ui.postDelayed(()->checkSegmentSync(false),1300);
+            }catch(Exception e){throw new AssertionError(e);}
+        },250);
+    }
+    void checkSegmentSync(boolean back){
+        try{
+            Field field=Engine.class.getDeclaredField("audio");field.setAccessible(true);
+            android.media.MediaPlayer audio=(android.media.MediaPlayer)field.get(null);
+            long drift=Math.abs(audio.getCurrentPosition()-Player.position());
+            if(!audio.isPlaying() || Player.seeks!=(back?2:1) || drift>350)throw new AssertionError("Drift "+drift);
+            Main.log("DEMO "+(back?"undo":"skip")+" narration sync "+drift+" ms PASS");
+            if(!back){
+                Overlay.segment.performClick();
+                Main.ui.postDelayed(()->checkSegmentSync(true),1200);
+            }else{
+                Main.prefs.edit().putBoolean("sbEnabled",false).apply();
+                Engine.stop();
+            }
+        }catch(Exception e){throw new AssertionError(e);}
+    }
+    void checkSponsor(int n){
+        Main.ui.postDelayed(()->{
+            if(isDestroyed())return;
+            if(SponsorBlock.action()==null || Overlay.segment==null){
+                if(n>=60)throw new AssertionError("Missing undo: "+SponsorBlock.summary());
+                checkSponsor(n+1);return;
+            }
+            if(Player.seeks!=1 || Player.position()<30000)throw new AssertionError("Automatic skip");
+            Main.log("DEMO SponsorBlock real lookup + automatic skip PASS");
+            Main.ui.postDelayed(()->{
+                if(!Overlay.segment.performClick() || Player.seeks!=2 || Player.position()>25000)throw new AssertionError("Undo");
+                Main.ui.postDelayed(()->{
+                    if(Player.seeks!=2)throw new AssertionError("Loop");
+                    Main.log("DEMO SponsorBlock undo + replay PASS");
+                    SponsorBlock.reset();
+                    Main.prefs.edit().putInt("sb.sponsor",SkipPlan.ASK).apply();
+                    checkManual(0);
+                },850);
+            },1400);
+        },250);
+    }
+    void checkManual(int n){
+        Main.ui.postDelayed(()->{
+            if(isDestroyed())return;
+            if(SponsorBlock.action()==null || Overlay.segment==null){
+                if(n>=60)throw new AssertionError("Missing manual button");
+                checkManual(n+1);return;
+            }
+            if(Player.seeks!=2 || !Overlay.segment.performClick() || Player.seeks!=3 || Player.position()<30000)
+                throw new AssertionError("Manual skip");
+            Main.prefs.edit().putBoolean("sbEnabled",false).remove("sb.sponsor").apply();
+            SponsorBlock.configure();
+            if(SponsorBlock.action()!=null)throw new AssertionError("Disable");
+            Main.log("DEMO SponsorBlock manual skip + disable PASS");
+            Panel panel=new Panel(this,true);panel.show();panel.go(9);
+            panel.body.getChildAt(0).performClick();
+        },250);
+    }
     void waitForHold(int n){
         Main.ui.postDelayed(()->{
             if(isDestroyed())return;
@@ -225,6 +320,7 @@ public class Demo extends Activity {
     }
 }
 final class Player {
+    static int seeks;
     static long start,durationMs=19000;
     static String title="Me at the zoo", videoId="jNQXAC9IVRw",language="en";
     static boolean live=false,paused=false,ad=false;
@@ -234,7 +330,13 @@ final class Player {
     static String audioSource(String id){return null;}
     static String captionSource(String id,String lang){return null;}
     static boolean playing(){return !paused;}
-    static long position(){return (long)((SystemClock.elapsedRealtime()-start)*(clockRate>0?clockRate:rate))%19000;}
+    static long position(){return (long)((SystemClock.elapsedRealtime()-start)*(clockRate>0?clockRate:rate))%durationMs;}
     static float speed(){return rate;}
+    static boolean seek(String id,long ms){
+        if(!id.equals(videoId) || live || ad || ms<0 || ms>=durationMs)return false;
+        seeks++;
+        start=SystemClock.elapsedRealtime()-Math.round(ms/(clockRate>0?clockRate:rate));
+        return true;
+    }
     static void volume(float g){gain=g;}
 }

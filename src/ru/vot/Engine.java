@@ -381,6 +381,10 @@ final class Engine {
         if(original || yes("syncVolume"))manualMix=true;
         mix();
     }
+    static void onSegmentSeek(){
+        lastSeek=lastRateChange=0;
+        playbackRate.reset();
+    }
     static void tick(){
         if(!Objects.equals(Player.videoId,id))newVideo();
         if(id==null)return;
@@ -392,7 +396,7 @@ final class Engine {
         }
         if(!ready)return;
         try {
-            boolean play=Player.playing() && !Player.ad();
+            boolean play=Player.playing() && !Player.ad() && !SponsorBlock.waiting();
             long videoPos=Player.position();
             long pos=videoPos+num("offset",0);
             if(!live && (pos<0 || (audio.getDuration()>0 && pos>=audio.getDuration())))play=false;

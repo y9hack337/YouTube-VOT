@@ -15,20 +15,21 @@ import de.robv.android.xposed.XC_MethodHook;
 import static de.robv.android.xposed.XposedHelpers.*;
 import static ru.vot.NativeRows.*;
 
-/** YouTube 21.49.127. The menu model is shared by the popup and the bottom sheet. */
+/** The menu model is shared by the popup and the bottom sheet. */
 final class Menus {
     private static final String SETTINGS = "com.google.android.apps.youtube.app.settings.SettingsActivity";
     private static final String MAIN_SHEET = "ru.vot.playerMenu";
     private static final ThreadLocal<Sheet> building = new ThreadLocal<>();
 
-    static void install(ClassLoader cl) {
+    static void install(HostApi api) {
+        ClassLoader cl=api.loader;
         try {
-            Class<?> controls=findClass("ory",cl);
-            if(controls.getDeclaredField("p").getType()==View.class && controls.getDeclaredMethod("H").getReturnType()==void.class){
-                findAndHookMethod(controls,"H",new XC_MethodHook(){
+            Class<?> controls=api.type("controls");
+            if(controls.getDeclaredField(api.key("root")).getType()==View.class && controls.getDeclaredMethod(api.key("inflate")).getReturnType()==void.class){
+                findAndHookMethod(controls,api.key("inflate"),new XC_MethodHook(){
                     @Override protected void afterHookedMethod(MethodHookParam p){
                         if(p.hasThrowable())return;
-                        View root=(View)getObjectField(p.thisObject,"p");
+                        View root=(View)getObjectField(p.thisObject,api.key("root"));
                         if(root==null)return;
                         root.post(()->{
                             try{
@@ -54,15 +55,12 @@ final class Menus {
         } catch (Throwable t) { Main.log("settings hook: " + t); }
 
         try {
-            Class<?> builder = findClass("rbx", cl);
-            // Obfuscated names are version-specific. Do not bind a different type by accident.
-            if (!builder.getDeclaredMethod("a").getReturnType().getName().equals("j$.util.Optional")
-                    || builder.getDeclaredField("e").getType() != Context.class
-                    || builder.getDeclaredField("s").getType() != Map.class) return;
+            api.menu();
+            Class<?> builder=api.type("builder");
             try {
                 // Both gear click handlers pass type 2 to rcj.l. Server-supplied items
                 // can replace the local quality provider, so recognize the type too.
-                findAndHookMethod("rby", cl, "a", String.class, "blar", Set.class, int.class,
+                findAndHookMethod(api.type("factory"), api.key("create"), String.class, api.type("model"), Set.class, int.class,
                     new XC_MethodHook() {
                         @Override protected void afterHookedMethod(MethodHookParam p) {
                             if (builder.isInstance(p.getResult()) && Integer.valueOf(2).equals(p.args[3]))
@@ -70,7 +68,7 @@ final class Menus {
                         }
                     });
             } catch (Throwable t) { Main.log("menu type: " + t); }
-            findAndHookMethod(builder, "a", new XC_MethodHook() {
+            findAndHookMethod(builder,api.key("build"), new XC_MethodHook() {
                 @Override protected void beforeHookedMethod(MethodHookParam p) {
                     if (Looper.myLooper() != Looper.getMainLooper()) return;
                     Context c = (Context) getObjectField(p.thisObject, "e");
@@ -98,7 +96,7 @@ final class Menus {
                         LinearLayout panel = new LinearLayout(sheet.context);
                         panel.setOrientation(LinearLayout.VERTICAL);
                         panel.addView(row(sheet.context, Main.label(), v -> {
-                            try { callMethod(sheet.owner, "aV"); }
+                            try { callMethod(sheet.owner,api.key("dismiss")); }
                             catch (Throwable t) { Main.log("close sheet: " + t); }
                             open(sheet.activity, false);
                         }), -1, -2);
@@ -112,19 +110,19 @@ final class Menus {
 
             // avus.l attaches the two sections in rbx.a. Insert before binding so that
             // ListView positions, RecyclerView IDs, scrolling and accessibility stay native.
-            Class<?> entry = findClass("ofz", cl);
-            Class<?> action = findClass("ofx", cl);
-            Class<?> item = findClass("aawj", cl);
+            Class<?> entry = api.type("entry");
+            Class<?> action = api.action();
+            Class<?> item = entry.getSuperclass().getSuperclass();
             entry.getDeclaredConstructor(String.class, action);
-            findAndHookMethod("avus", cl, "l", int.class, "avtw", boolean.class, new XC_MethodHook() {
+            findAndHookMethod(api.type("adapter"),api.key("bind"), int.class,api.type("section"), boolean.class, new XC_MethodHook() {
                 @Override protected void beforeHookedMethod(MethodHookParam p) {
                     Sheet s = building.get();
                     if (s == null || s.added) return;
                     Object section = p.args[1];
                     try {
-                        boolean last = section.getClass().getName().equals("avtq");
+                        boolean last = section.getClass().getName().equals(api.key("wrapper"));
                         if (last) section = getObjectField(section, "a");
-                        if (!section.getClass().getName().equals("avvx")) return;
+                        if (!section.getClass().getName().equals(api.key("rows"))) return;
                         s.insert(section, last, entry, action, item);
                     } catch (Throwable t) { Main.log("menu item: " + t); }
                 }
